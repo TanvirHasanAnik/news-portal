@@ -38,11 +38,21 @@ export async function getCuratedNewsType(id) {
 
 export async function addCuratedNews({ type, articleId, customTitle = "", customUrl = "", priority }) {
   return await withTransaction(async (tx) => {
+    let resolvedArticleId = null;
 
     if (articleId) {
+      const articleRow = await tx.queryOne(
+        "SELECT id FROM articles WHERE id = ? OR slug = ? LIMIT 1",
+        [articleId, articleId]
+      );
+      if (!articleRow) {
+        throw new Error("নির্বাচিত সংবাদটি পাওয়া যায়নি। অনুগ্রহ করে পেজটি রিফ্রেশ করে আবার চেষ্টা করুন।");
+      }
+      resolvedArticleId = articleRow.id;
+
       const existing = await tx.queryOne(
         "SELECT id FROM curated_news WHERE type = ? AND article_id = ?",
-        [type, articleId]
+        [type, resolvedArticleId]
       );
       if (existing) {
         throw new Error("এই সংবাদটি ইতিমধ্যে তালিকায় বিদ্যমান।");
@@ -64,19 +74,19 @@ export async function addCuratedNews({ type, articleId, customTitle = "", custom
     await tx.query(
       `INSERT INTO curated_news (id, type, article_id, custom_title, custom_url, priority, is_active, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-      [id, type, articleId || null, customTitle || null, customUrl || null, resolvedPriority]
+      [id, type, resolvedArticleId, customTitle || null, customUrl || null, resolvedPriority]
     );
 
 
-    if (articleId) {
+    if (resolvedArticleId) {
       if (type === "handpicked") {
-        await tx.query("UPDATE articles SET is_handpicked = 1 WHERE id = ?", [articleId]);
+        await tx.query("UPDATE articles SET is_handpicked = 1 WHERE id = ?", [resolvedArticleId]);
       } else if (type === "breaking") {
-        await tx.query("UPDATE articles SET is_breaking = 1 WHERE id = ?", [articleId]);
+        await tx.query("UPDATE articles SET is_breaking = 1 WHERE id = ?", [resolvedArticleId]);
       }
     }
 
-    return { id, type, articleId };
+    return { id, type, articleId: resolvedArticleId };
   });
 }
 
@@ -155,6 +165,31 @@ export async function saveCuratedNewsBatch(type, items = []) {
   if (!type) throw new Error("কিউরেশন ধরন আবশ্যক।");
 
   return await withTransaction(async (tx) => {
+    const requestedArticleIds = Array.from(
+      new Set(
+        items
+          .map((item) => (item.article_id || "").trim())
+          .filter(Boolean)
+      )
+    );
+
+    const articleIdMap = new Map();
+    if (requestedArticleIds.length > 0) {
+      const placeholders = requestedArticleIds.map(() => "?").join(",");
+      const articleRows = await tx.query(
+        `SELECT id, slug FROM articles WHERE id IN (${placeholders}) OR slug IN (${placeholders})`,
+        [...requestedArticleIds, ...requestedArticleIds]
+      );
+      for (const row of articleRows || []) {
+        if (row.id) articleIdMap.set(String(row.id), String(row.id));
+        if (row.slug) articleIdMap.set(String(row.slug), String(row.id));
+      }
+
+      const missingId = requestedArticleIds.find((reqId) => !articleIdMap.has(reqId));
+      if (missingId) {
+        throw new Error("নির্বাচিত একটি সংবাদ আর পাওয়া যাচ্ছে না। অনুগ্রহ করে পেজটি রিফ্রেশ করে আবার চেষ্টা করুন।");
+      }
+    }
 
     const existingRows = await tx.query(
       "SELECT article_id FROM curated_news WHERE type = ? AND article_id IS NOT NULL",
@@ -171,14 +206,15 @@ export async function saveCuratedNewsBatch(type, items = []) {
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const articleId = item.article_id || null;
+      const rawArticleId = (item.article_id || "").trim();
+      const articleId = rawArticleId ? articleIdMap.get(rawArticleId) || null : null;
       if (articleId) {
         if (insertedArticleIds.has(articleId)) continue;
         insertedArticleIds.add(articleId);
       }
       const id = item.id && !String(item.id).startsWith("temp_")
         ? String(item.id)
-        : `cur_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
+        : `cur_${Date.now().toString(36)}_${i}_${Math.random().toString(36).substring(2, 6)}`;
       const priority = (items.length - i) * 10;
       const isActive = item.is_active === 0 ? 0 : 1;
       const customTitle = item.custom_title || null;

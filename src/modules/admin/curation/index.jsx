@@ -15,7 +15,7 @@ export default async function CurationModule() {
     ]);
     curatedItems = cItems || [];
     publishedArticles = (pArticles || []).map((art) => ({
-      id: art.id,
+      id: art.dbId || art.id,
       headline: art.headline,
       category_name: art.category_name || art.category || "সাধারণ",
     }));

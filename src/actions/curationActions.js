@@ -57,6 +57,7 @@ export async function addCuratedNewsAction(prevState, formData) {
       message: `আইটেমটি সফলভাবে ${validated.type === "handpicked" ? "বাছাইকৃত" : "জরুরি সংবাদ"} তালিকায় যুক্ত হয়েছে!`,
     };
   } catch (error) {
+    console.error("[Curation] addCuratedNewsAction error:", error);
     return { success: false, message: formatZodError(error, "আইটেম যুক্ত করা সম্ভব হয়নি।") };
   }
 }
@@ -87,7 +88,8 @@ export async function removeCuratedNewsAction(id) {
     revalidatePath("/admin");
     return { success: true, message: "আইটেমটি তালিকা থেকে সরানো হয়েছে।" };
   } catch (error) {
-    return { success: false, message: error.message };
+    console.error("[Curation] removeCuratedNewsAction error:", error);
+    return { success: false, message: formatZodError(error, "আইটেমটি তালিকা থেকে সরানো যায়নি।") };
   }
 }
 
@@ -118,7 +120,8 @@ export async function toggleCuratedNewsAction(id, currentActive) {
     revalidatePath("/admin");
     return { success: true };
   } catch (error) {
-    return { success: false, message: error.message };
+    console.error("[Curation] toggleCuratedNewsAction error:", error);
+    return { success: false, message: formatZodError(error, "আইটেমের অবস্থা পরিবর্তন করা যায়নি।") };
   }
 }
 
@@ -152,7 +155,8 @@ export async function reorderCuratedNewsAction(orderedIds) {
     revalidatePath("/admin");
     return { success: true };
   } catch (error) {
-    return { success: false, message: error.message };
+    console.error("[Curation] reorderCuratedNewsAction error:", error);
+    return { success: false, message: formatZodError(error, "ক্রম হালনাগাদ করা যায়নি।") };
   }
 }
 
@@ -211,6 +215,7 @@ export async function saveCuratedBatchAction(type, items) {
       message: "পরিবর্তনগুলো সফলভাবে ডেটাবেসে সংরক্ষিত ও লাইভ ওয়েবসাইটে আপডেট হয়েছে!",
     };
   } catch (error) {
+    console.error("[Curation] saveCuratedBatchAction error:", error);
     return { success: false, message: formatZodError(error, "সংরক্ষণ সম্পন্ন করা যায়নি।") };
   }
 }

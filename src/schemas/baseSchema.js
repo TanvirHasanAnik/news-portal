@@ -53,9 +53,16 @@ export function formatZodError(error, defaultMessage = "অনুগ্রহ �
       return firstIssue.message;
     }
   }
+  if (error.sql || error.sqlState || error.errno) {
+    return defaultMessage;
+  }
   if (error.message && typeof error.message === "string") {
-
-    if (error.message.includes("[") || error.message.includes("{") || error.message.includes("ZodError")) {
+    if (
+      error.message.includes("[") ||
+      error.message.includes("{") ||
+      error.message.includes("ZodError") ||
+      /Execute SQL fail|SQLSTATE|FOREIGN KEY|CONSTRAINT|Duplicate entry|Unknown column|doesn't exist|ECONNREFUSED|ETIMEDOUT/i.test(error.message)
+    ) {
       return defaultMessage;
     }
     return error.message;
